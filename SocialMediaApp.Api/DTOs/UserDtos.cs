@@ -22,6 +22,8 @@ public class UpdateProfileDto
 
     [MaxLength(300)]
     public string? Bio { get; set; }
+
+    public string? ProfileImageUrl { get; set; }
 }
 
 public class MessageDto

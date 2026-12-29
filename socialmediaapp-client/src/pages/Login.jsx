@@ -22,19 +22,18 @@ export default function Login() {
   };
 
   return (
-    <div style={{ maxWidth: 350, margin: "60px auto" }}>
+    <div className="auth-card">
       <h2>Login</h2>
       <form onSubmit={handleSubmit}>
         <input type="email" placeholder="Email" value={email}
           onChange={(e) => setEmail(e.target.value)} required />
-        <br /><br />
         <input type="password" placeholder="Password" value={password}
           onChange={(e) => setPassword(e.target.value)} required />
-        <br /><br />
-        <button type="submit">Login</button>
+        <button type="submit" className="btn-primary" style={{ width: "100%" }}>Login</button>
       </form>
-      {error && <p style={{ color: "red" }}>{error}</p>}
-      <p>No account? <Link to="/register">Register</Link></p>
+      {error && <p className="error">{error}</p>}
+      <p className="muted">No account? <Link to="/register">Register</Link></p>
+      <p className="muted"><Link to="/forgot-password">Forgot password?</Link></p>
     </div>
   );
 }

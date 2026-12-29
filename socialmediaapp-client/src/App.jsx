@@ -1,12 +1,23 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, Outlet } from "react-router-dom";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 import Feed from "./pages/Feed";
 import Profile from "./pages/Profile";
 import Chat from "./pages/Chat";
+import Navbar from "./components/Navbar";
 
-function PrivateRoute({ children }) {
-  return localStorage.getItem("token") ? children : <Navigate to="/login" />;
+function PrivateLayout() {
+  if (!localStorage.getItem("token")) return <Navigate to="/login" />;
+  return (
+    <>
+      <Navbar />
+      <main className="container">
+        <Outlet />
+      </main>
+    </>
+  );
 }
 
 export default function App() {
@@ -15,9 +26,13 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route path="/" element={<PrivateRoute><Feed /></PrivateRoute>} />
-        <Route path="/profile/:id" element={<PrivateRoute><Profile /></PrivateRoute>} />
-        <Route path="/chat" element={<PrivateRoute><Chat /></PrivateRoute>} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route element={<PrivateLayout />}>
+          <Route path="/" element={<Feed />} />
+          <Route path="/profile/:id" element={<Profile />} />
+          <Route path="/chat" element={<Chat />} />
+        </Route>
       </Routes>
     </BrowserRouter>
   );

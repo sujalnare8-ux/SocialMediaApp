@@ -21,7 +21,7 @@ public class ChatController : ControllerBase
 
     private string CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
-    // GET api/chat/users -> everyone I can chat with
+    // GET api/chat/users -> everyone I can chat with, with unread counts
     [HttpGet("users")]
     public async Task<IActionResult> GetUsers()
     {
@@ -29,7 +29,13 @@ public class ChatController : ControllerBase
         var users = await _db.Users
             .Where(u => u.Id != me)
             .OrderBy(u => u.DisplayName)
-            .Select(u => new { u.Id, u.DisplayName })
+            .Select(u => new
+            {
+                u.Id,
+                u.DisplayName,
+                UnreadCount = _db.Messages.Count(m =>
+                    m.SenderId == u.Id && m.ReceiverId == me && !m.IsRead)
+            })
             .ToListAsync();
         return Ok(users);
     }
@@ -57,5 +63,18 @@ public class ChatController : ControllerBase
 
         messages.Reverse(); // oldest first
         return Ok(messages);
+    }
+
+    // POST api/chat/{userId}/read -> mark their messages to me as read
+    [HttpPost("{userId}/read")]
+    public async Task<IActionResult> MarkRead(string userId)
+    {
+        var me = CurrentUserId;
+
+        await _db.Messages
+            .Where(m => m.SenderId == userId && m.ReceiverId == me && !m.IsRead)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.IsRead, true));
+
+        return NoContent();
     }
 }

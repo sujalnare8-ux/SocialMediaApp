@@ -24,22 +24,19 @@ export default function Register() {
   };
 
   return (
-    <div style={{ maxWidth: 350, margin: "60px auto" }}>
+    <div className="auth-card">
       <h2>Register</h2>
       <form onSubmit={handleSubmit}>
         <input placeholder="Display name" value={displayName}
           onChange={(e) => setDisplayName(e.target.value)} required />
-        <br /><br />
         <input type="email" placeholder="Email" value={email}
           onChange={(e) => setEmail(e.target.value)} required />
-        <br /><br />
         <input type="password" placeholder="Password (min 6)" value={password}
           onChange={(e) => setPassword(e.target.value)} required />
-        <br /><br />
-        <button type="submit">Create account</button>
+        <button type="submit" className="btn-primary" style={{ width: "100%" }}>Create account</button>
       </form>
-      {error && <p style={{ color: "red" }}>{error}</p>}
-      <p>Already have an account? <Link to="/login">Login</Link></p>
+      {error && <p className="error">{error}</p>}
+      <p className="muted">Already have an account? <Link to="/login">Login</Link></p>
     </div>
   );
 }

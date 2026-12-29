@@ -53,10 +53,12 @@ public class UsersController : ControllerBase
         if (user == null) return NotFound();
 
         user.DisplayName = dto.DisplayName;
-        user.Bio = dto.Bio;
+               user.Bio = dto.Bio;
+        if (!string.IsNullOrEmpty(dto.ProfileImageUrl))
+            user.ProfileImageUrl = dto.ProfileImageUrl;
         await _db.SaveChangesAsync();
 
-        return Ok(new { user.DisplayName, user.Bio });
+        return Ok(new { user.DisplayName, user.Bio, user.ProfileImageUrl });
     }
 
     // POST api/users/{id}/follow  -> toggle follow / unfollow

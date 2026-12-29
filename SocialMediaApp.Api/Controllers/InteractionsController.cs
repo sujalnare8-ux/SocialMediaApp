@@ -93,4 +93,26 @@ public class InteractionsController : ControllerBase
             AuthorName = author!.DisplayName
         });
     }
+
+    // DELETE api/posts/5/comments/12
+    // Allowed for the comment's author, or the owner of the post
+    [HttpDelete("comments/{commentId}")]
+    public async Task<IActionResult> DeleteComment(int postId, int commentId)
+    {
+        var comment = await _db.Comments
+            .FirstOrDefaultAsync(c => c.Id == commentId && c.PostId == postId);
+        if (comment == null) return NotFound();
+
+        var postOwnerId = await _db.Posts
+            .Where(p => p.Id == postId)
+            .Select(p => p.UserId)
+            .FirstOrDefaultAsync();
+
+        if (comment.UserId != CurrentUserId && postOwnerId != CurrentUserId)
+            return Forbid();
+
+        _db.Comments.Remove(comment);
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
 }

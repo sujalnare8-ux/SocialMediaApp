@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import api from "../api/api";
 
 export default function Profile() {
@@ -9,10 +9,12 @@ export default function Profile() {
   const [editing, setEditing] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [bio, setBio] = useState("");
+  const [photo, setPhoto] = useState(null);
   const [error, setError] = useState("");
 
   const load = async () => {
     try {
+      setError("");
       const p = await api.get(`/users/${id}`);
       setProfile(p.data);
       setDisplayName(p.data.displayName);
@@ -40,68 +42,101 @@ export default function Profile() {
   const saveProfile = async (e) => {
     e.preventDefault();
     try {
-      await api.put("/users/me", { displayName, bio });
+      setError("");
+      let profileImageUrl = null;
+      if (photo) {
+        const form = new FormData();
+        form.append("file", photo);
+        const up = await api.post("/upload", form);
+        profileImageUrl = up.data.url;
+      }
+      const res = await api.put("/users/me", { displayName, bio, profileImageUrl });
       localStorage.setItem("displayName", displayName);
-      setProfile({ ...profile, displayName, bio });
+      setProfile({
+        ...profile,
+        displayName,
+        bio,
+        profileImageUrl: res.data.profileImageUrl,
+      });
+      setPhoto(null);
       setEditing(false);
     } catch (err) {
-      setError("Could not save profile.");
+      const msg = err.response?.data;
+      setError(typeof msg === "string" ? msg : "Could not save profile.");
     }
   };
 
-  if (error) return <p style={{ color: "red", textAlign: "center" }}>{error}</p>;
-  if (!profile) return <p style={{ textAlign: "center" }}>Loading...</p>;
+  if (!profile && error) return <p className="error">{error}</p>;
+  if (!profile) return <p className="muted">Loading...</p>;
 
   return (
-    <div style={{ maxWidth: 600, margin: "40px auto", padding: 10 }}>
-      <Link to="/">← Back to feed</Link>
+    <div>
+      <div className="card">
+        <div className="row">
+          {profile.profileImageUrl ? (
+            <img className="avatar lg" src={profile.profileImageUrl} alt="profile" />
+          ) : (
+            <div className="avatar lg">{profile.displayName.charAt(0).toUpperCase()}</div>
+          )}
+          <div>
+            <h2 style={{ margin: 0 }}>{profile.displayName}</h2>
+            <div className="muted">{profile.bio || "No bio yet."}</div>
+          </div>
+        </div>
 
-      <h2>{profile.displayName}</h2>
-      <p>{profile.bio || "No bio yet."}</p>
-      <p>
-        <strong>{profile.postCount}</strong> posts ·{" "}
-        <strong>{profile.followerCount}</strong> followers ·{" "}
-        <strong>{profile.followingCount}</strong> following
-      </p>
+        <div className="stats">
+          <span><strong>{profile.postCount}</strong> posts</span>
+          <span><strong>{profile.followerCount}</strong> followers</span>
+          <span><strong>{profile.followingCount}</strong> following</span>
+        </div>
 
-      {profile.isMe ? (
-        editing ? (
-          <form onSubmit={saveProfile}>
-            <input
-              value={displayName}
-              maxLength={50}
-              onChange={(e) => setDisplayName(e.target.value)}
-              required
-            />
-            <br /><br />
-            <textarea
-              rows={3}
-              style={{ width: "100%" }}
-              placeholder="Write something about yourself"
-              value={bio}
-              maxLength={300}
-              onChange={(e) => setBio(e.target.value)}
-            />
-            <button type="submit">Save</button>{" "}
-            <button type="button" onClick={() => setEditing(false)}>Cancel</button>
-          </form>
+        {error && <p className="error">{error}</p>}
+
+        {profile.isMe ? (
+          editing ? (
+            <form onSubmit={saveProfile}>
+              <input
+                value={displayName}
+                maxLength={50}
+                onChange={(e) => setDisplayName(e.target.value)}
+                required
+              />
+              <textarea
+                rows={3}
+                placeholder="Write something about yourself"
+                value={bio}
+                maxLength={300}
+                onChange={(e) => setBio(e.target.value)}
+              />
+              <label className="muted">Profile picture (optional)</label>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => setPhoto(e.target.files[0])}
+              />
+              <div className="row" style={{ marginTop: 10 }}>
+                <button type="submit" className="btn-primary">Save</button>
+                <button type="button" onClick={() => setEditing(false)}>Cancel</button>
+              </div>
+            </form>
+          ) : (
+            <button onClick={() => setEditing(true)}>Edit profile</button>
+          )
         ) : (
-          <button onClick={() => setEditing(true)}>Edit profile</button>
-        )
-      ) : (
-        <button onClick={toggleFollow}>
-          {profile.isFollowing ? "Unfollow" : "Follow"}
-        </button>
-      )}
+          <button className={profile.isFollowing ? "" : "btn-primary"} onClick={toggleFollow}>
+            {profile.isFollowing ? "Unfollow" : "Follow"}
+          </button>
+        )}
+      </div>
 
-      <hr />
       <h3>Posts</h3>
-      {posts.length === 0 && <p>No posts yet.</p>}
+      {posts.length === 0 && <p className="muted">No posts yet.</p>}
       {posts.map((p) => (
-        <div key={p.id} style={{ border: "1px solid #888", borderRadius: 6, padding: 10, marginBottom: 10 }}>
-          <small>{new Date(p.createdAt + "Z").toLocaleString()}</small>
+        <div key={p.id} className="card">
+          <div className="muted">{new Date(p.createdAt + "Z").toLocaleString()}</div>
           <p>{p.content}</p>
-          <small>{p.likeCount} likes · {p.commentCount} comments</small>
+          {p.imageUrl && <img className="post-image" src={p.imageUrl} alt="post" />}
+          <span className="muted">{p.likeCount} likes · {p.commentCount} comments</span>
         </div>
       ))}
     </div>

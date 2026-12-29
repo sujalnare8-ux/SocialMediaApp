@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import api from "../api/api";
+import { getMyId } from "../api/user";
+
+const PAGE_SIZE = 10;
 
 function PostCard({ post, myId, onDelete }) {
   const [likeCount, setLikeCount] = useState(post.likeCount);
@@ -33,50 +36,59 @@ function PostCard({ post, myId, onDelete }) {
     setText("");
   };
 
+  const deleteComment = async (commentId) => {
+    await api.delete(`/posts/${post.id}/comments/${commentId}`);
+    setComments(comments.filter((c) => c.id !== commentId));
+    setCommentCount(commentCount - 1);
+  };
+
   return (
-    <div style={{ border: "1px solid #888", borderRadius: 6, padding: 10, marginBottom: 10 }}>
-      <Link to={`/profile/${post.userId}`}>
-        <strong>{post.authorName}</strong>
-      </Link>
-      <small style={{ marginLeft: 8 }}>
-        {new Date(post.createdAt + "Z").toLocaleString()}
-      </small>
+    <div className="card">
+      <div className="row">
+        <div className="avatar">{post.authorName.charAt(0).toUpperCase()}</div>
+        <div>
+          <Link to={`/profile/${post.userId}`}><strong>{post.authorName}</strong></Link>
+          <div className="muted">{new Date(post.createdAt + "Z").toLocaleString()}</div>
+        </div>
+      </div>
+
       <p>{post.content}</p>
+      {post.imageUrl && <img className="post-image" src={post.imageUrl} alt="post" />}
 
-      {post.imageUrl && (
-        <img
-          src={post.imageUrl}
-          alt="post"
-          style={{ maxWidth: "100%", borderRadius: 6, marginBottom: 8 }}
-        />
-      )}
-
-      <button onClick={toggleLike}>
-        {liked ? "❤️ Liked" : "🤍 Like"} ({likeCount})
-      </button>{" "}
-      <button onClick={toggleComments}>💬 Comments ({commentCount})</button>
-      {post.userId === myId && (
-        <button style={{ float: "right" }} onClick={() => onDelete(post.id)}>
-          Delete
+      <div className="post-actions">
+        <button onClick={toggleLike}>
+          {liked ? "❤️ Liked" : "🤍 Like"} ({likeCount})
         </button>
-      )}
+        <button onClick={toggleComments}>💬 Comments ({commentCount})</button>
+        {post.userId === myId && (
+          <button className="btn-danger" style={{ marginLeft: "auto" }} onClick={() => onDelete(post.id)}>
+            Delete
+          </button>
+        )}
+      </div>
 
       {showComments && (
-        <div style={{ marginTop: 10 }}>
-          {comments.length === 0 && <small>No comments yet.</small>}
+        <div style={{ marginTop: 12 }}>
+          {comments.length === 0 && <span className="muted">No comments yet.</span>}
           {comments.map((c) => (
-            <p key={c.id} style={{ margin: "4px 0" }}>
-              <strong>{c.authorName}:</strong> {c.content}
-            </p>
+            <div key={c.id} className="comment row spread">
+              <span><strong>{c.authorName}:</strong> {c.content}</span>
+              {(c.userId === myId || post.userId === myId) && (
+                <button className="btn-danger" onClick={() => deleteComment(c.id)}>
+                  ✕
+                </button>
+              )}
+            </div>
           ))}
-          <form onSubmit={addComment}>
+          <form onSubmit={addComment} className="row" style={{ marginTop: 8 }}>
             <input
+              style={{ marginBottom: 0 }}
               placeholder="Write a comment..."
               value={text}
               maxLength={500}
               onChange={(e) => setText(e.target.value)}
-            />{" "}
-            <button type="submit">Send</button>
+            />
+            <button type="submit" className="btn-primary">Send</button>
           </form>
         </div>
       )}
@@ -90,27 +102,56 @@ export default function Feed() {
   const [image, setImage] = useState(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("following");
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const navigate = useNavigate();
-  const name = localStorage.getItem("displayName");
+  const myId = getMyId();
 
-  const loadPosts = async () => {
-    try {
-      setError("");
-      const res = await api.get(tab === "following" ? "/posts/following" : "/posts");
-      setPosts(res.data);
-    } catch (err) {
-      if (err.response?.status === 401) {
-        localStorage.clear();
-        navigate("/login");
-      } else {
-        setError("Could not load posts.");
-      }
-    }
+  const endpoint = tab === "following" ? "/posts/following" : "/posts";
+
+  const fetchPage = async (p) => {
+    const res = await api.get(`${endpoint}?page=${p}&pageSize=${PAGE_SIZE}`);
+    return res.data;
   };
 
+  // Load the first page whenever the tab changes
   useEffect(() => {
-    loadPosts();
+    const load = async () => {
+      try {
+        setError("");
+        const data = await fetchPage(1);
+        setPosts(data);
+        setPage(1);
+        setHasMore(data.length === PAGE_SIZE);
+      } catch (err) {
+        if (err.response?.status === 401) {
+          localStorage.clear();
+          navigate("/login");
+        } else {
+          setError("Could not load posts.");
+        }
+      }
+    };
+    load();
   }, [tab]);
+
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try {
+      const data = await fetchPage(page + 1);
+      // skip posts that are already on screen
+      setPosts((prev) => {
+        const ids = new Set(prev.map((p) => p.id));
+        return [...prev, ...data.filter((p) => !ids.has(p.id))];
+      });
+      setPage(page + 1);
+      setHasMore(data.length === PAGE_SIZE);
+    } catch (err) {
+      setError("Could not load more posts.");
+    }
+    setLoadingMore(false);
+  };
 
   const createPost = async (e) => {
     e.preventDefault();
@@ -145,60 +186,46 @@ export default function Feed() {
     }
   };
 
-  const logout = () => {
-    localStorage.clear();
-    navigate("/login");
-  };
-
-  const myId = JSON.parse(atob(localStorage.getItem("token").split(".")[1]))[
-    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier"
-  ];
-
   return (
-    <div style={{ maxWidth: 600, margin: "40px auto", padding: 10 }}>
-      <div style={{ display: "flex", justifyContent: "space-between" }}>
-        <h2>Hello, {name}</h2>
-        <div>
-          <Link to={`/profile/${myId}`}>My profile</Link>{" "}
-                    <Link to="/chat">Chat</Link>{" "}
-          <button onClick={logout}>Logout</button>
-        </div>
-      </div>
-
-      <form onSubmit={createPost}>
+    <div>
+      <form onSubmit={createPost} className="card">
         <textarea
           rows={3}
-          style={{ width: "100%" }}
           placeholder="What's on your mind?"
           value={content}
           maxLength={1000}
           onChange={(e) => setContent(e.target.value)}
         />
-        <input
-          type="file"
-          accept="image/*"
-          onChange={(e) => setImage(e.target.files[0])}
-        />{" "}
-        <button type="submit">Post</button>
+        <div className="row spread">
+          <input type="file" accept="image/*" onChange={(e) => setImage(e.target.files[0])} />
+          <button type="submit" className="btn-primary">Post</button>
+        </div>
       </form>
 
-      {error && <p style={{ color: "red" }}>{error}</p>}
+      {error && <p className="error">{error}</p>}
 
-      <hr />
+      <div className="tabs">
+        <button className={tab === "following" ? "active" : ""} onClick={() => setTab("following")}>
+          Following
+        </button>
+        <button className={tab === "all" ? "active" : ""} onClick={() => setTab("all")}>
+          Everyone
+        </button>
+      </div>
 
-      <button onClick={() => setTab("following")} disabled={tab === "following"}>
-        Following
-      </button>{" "}
-      <button onClick={() => setTab("all")} disabled={tab === "all"}>
-        Everyone
-      </button>
-      <br /><br />
-
-      {posts.length === 0 && <p>No posts yet. Write the first one!</p>}
+      {posts.length === 0 && <p className="muted">No posts yet. Write the first one!</p>}
 
       {posts.map((p) => (
         <PostCard key={p.id} post={p} myId={myId} onDelete={deletePost} />
       ))}
+
+      {hasMore && (
+        <div style={{ textAlign: "center" }}>
+          <button onClick={loadMore} disabled={loadingMore}>
+            {loadingMore ? "Loading..." : "Load more"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
